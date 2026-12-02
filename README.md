@@ -15,7 +15,7 @@
 
 ### 1. Клонирование репозитория
 ```bash
-git clone https://github.com
+git clone https://github.com/kaaalord-a11y/Bitrix-24.git
 cd Bitrix-24
 git checkout dev
 ```
