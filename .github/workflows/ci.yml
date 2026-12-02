@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+jobs:
+  qa:
+    name: QA artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Проверка smoke
+        run: node --check qa/smoke.mjs
+
+  server:
+    name: Server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить наличие server
+        id: detect
+        run: |
+          if [ -f server/package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "server package json нет шаг пропущен"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.exists == 'true'
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Установка
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: server
+        run: npm ci
+
+      - name: Prisma validate
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: server
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/ci
+        run: |
+          if [ -f prisma/schema.prisma ]; then
+            npx prisma validate --schema prisma/schema.prisma
+          else
+            echo "schema prisma нет шаг пропущен"
+          fi
+
+      - name: Сборка
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: server
+        run: npm run build --if-present
+
+  client:
+    name: Client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить наличие client
+        id: detect
+        run: |
+          if [ -f client/package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "client package json нет шаг пропущен"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.exists == 'true'
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Установка
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: client
+        run: npm ci
+
+      - name: Сборка
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: client
+        run: npm run build --if-present
